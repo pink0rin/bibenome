@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Metronome</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      text-align: center;
+      background: #121212;
+      color: #ffffff;
+      padding: 40px 20px;
+    }
+    .bpm-display {
+      font-size: 72px;
+      font-weight: bold;
+      margin: 20px 0 10px;
+    }
+    input[type="range"] {
+      width: 90%;
+      max-width: 320px;
+      height: 10px;
+      margin: 20px 0;
+    }
+    button {
+      font-size: 18px;
+      padding: 12px 28px;
+      border-radius: 30px;
+      border: none;
+      background: #00c853;
+      color: #000;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #555;
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>My Metronome</h2>
+  <button id="connectBtn">ESP32に接続</button>
+  <p id="status">未接続</p>
+
+  <div class="bpm-display"><span id="bpmValue">100</span></div>
+  <div>BPM</div>
+
+  <input type="range" id="bpmSlider" min="30" max="250" value="100" disabled>
+
+  <script>
+    // ESP32と同じUUID（ここが一致すると通信できる）
+    const SERVICE_UUID        = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let characteristic = null;
+    const connectBtn = document.getElementById("connectBtn");
+    const statusText = document.getElementById("status");
+    const bpmValue = document.getElementById("bpmValue");
+    const bpmSlider = document.getElementById("bpmSlider");
+
+    // 1. 「ESP32に接続」ボタンを押したとき
+    connectBtn.addEventListener("click", async () => {
+      try {
+        statusText.textContent = "検索中...";
+        // 周囲のBLE機器からMyMetronomeを探す画面を出す
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ name: "MyMetronome" }],
+          optionalServices: [SERVICE_UUID]
+        });
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+        statusText.textContent = "接続完了！";
+        connectBtn.disabled = true;
+        bpmSlider.disabled = false;
+      } catch (error) {
+        statusText.textContent = "接続できませんでした";
+        console.error(error);
+      }
+    });
+
+    // 2. スライダーを動かしたとき
+    bpmSlider.addEventListener("input", async () => {
+      const bpm = bpmSlider.value;
+      bpmValue.textContent = bpm;
+
+      if (characteristic) {
+        // 数字を文字のバイト列に変換してESP32へ送る
+        const encoder = new TextEncoder();
+        await characteristic.writeValue(encoder.encode(bpm.toString()));
+      }
+    });
+  </script>
+</body>
+</html>
